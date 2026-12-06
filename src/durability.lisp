@@ -34,16 +34,45 @@
       (%probe-dir (merge-pathnames ".local/share/cl-repository/systems/"
                                    (user-homedir-pathname)))))
 
+(defparameter *child-root-systems* '("task-backend-sql" "sql-backend-sqlite3")
+  "Systems the S7 child loads. Its registry is their dependency closure.")
+
+(defun %dep-spec-name (spec)
+  "System name in an ASDF dependency SPEC, or NIL (:require, absent :feature)."
+  (cond
+    ((or (stringp spec) (symbolp spec)) (asdf:coerce-name spec))
+    ((not (consp spec)) nil)
+    ((eq (first spec) :version) (%dep-spec-name (second spec)))
+    ((eq (first spec) :feature)
+     (and (uiop:featurep (second spec)) (%dep-spec-name (third spec))))
+    (t nil)))
+
+(defun dependency-closure (roots)
+  "Names of ROOTS and every system they depend on, transitively
+   (:depends-on, :defsystem-depends-on, :weakly-depends-on)."
+  (let ((seen (make-hash-table :test #'equal))
+        (order '()))
+    (labels ((walk (name)
+               (unless (gethash name seen)
+                 (setf (gethash name seen) t)
+                 (push name order)
+                 (let ((system (ignore-errors (asdf:find-system name nil))))
+                   (when system
+                     (dolist (spec (append (asdf:system-defsystem-depends-on system)
+                                           (asdf:system-depends-on system)
+                                           (asdf:system-weakly-depends-on system)))
+                       (let ((dep (%dep-spec-name spec)))
+                         (when dep (walk dep)))))))))
+      (mapc #'walk roots))
+    (nreverse order)))
+
 (defun child-registry-dirs ()
+  "Source dirs of the dependency closure of *CHILD-ROOT-SYSTEMS*."
   (let ((dirs '()))
-    (flet ((add (p)
-             (let ((dir (%probe-dir p)))
-               (when dir
-                 (pushnew dir dirs :test #'string-equal)))))
-      (dolist (name '("task-backend-sql" "task-protocol"
-                      "sql-protocol" "sql-backend-sqlite3"
-                      "dbd-sqlite3" "dbi" "cl-dbi"))
-        (add (%system-dir name))))
+    (dolist (name (dependency-closure *child-root-systems*))
+      (let ((dir (%probe-dir (%system-dir name))))
+        (when dir
+          (pushnew dir dirs :test #'string-equal))))
     (nreverse dirs)))
 
 (defun write-kill-resume-child (script &key db fx-dir marker task-id dirs trees)
