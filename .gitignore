@@ -7,3 +7,4 @@
 .cl-repository/
 demos/searxng/*
 !demos/searxng/settings.yml
+cl-repo.lock

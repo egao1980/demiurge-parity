@@ -69,6 +69,7 @@
    #:sbcl-runtime
    #:systems-root-dir
    #:child-registry-dirs
+   #:dependency-closure
    #:crash-registry-dirs
    #:crash-registry-trees
    #:write-kill-resume-child

@@ -19,7 +19,7 @@ Each Rove file is runnable standalone. Later stages assume earlier ones pass.
 | S4 answer | `tests/s4-answer.lisp` | run — echo / cl-dev + mock LLM; citations assert block-id |
 | S5 feedback | `tests/s5-feedback.lisp` | run — `add-case` + serve-wire (`handle-feedback-event` / MCP `record_feedback`) |
 | S6 improve | `tests/s6-improve.lisp` | run — mock-LLM candidate wins, gate promotes |
-| S7 durability | `tests/s7-durability.lisp` | run — child SBCL kill-and-resume (2-step journal) |
+| S7 durability | `tests/s7-durability.lisp` | run — child SBCL kill-and-resume (2-step journal); child registry = dependency closure of task-backend-sql + sql-backend-sqlite3 |
 | S8 serve | `tests/s8-serve.lisp` | run — in-process MCP / A2A / AG-UI round-trips vs echo + mock LLM |
 | S9 corporate | `tests/s9-corporate.lisp` | run — mock-tier corporate profile / tenant / OIDC / authz; live `readyz` only when `DEMIURGE_PARITY_TIER=live-corporate` |
 | S10 research | `tests/s10-research.lisp` | run — B4b deep-research citations / budget footer / HITL against demiurge 0.4.1 (direct `wf:` exports; no find-symbol shim) |
