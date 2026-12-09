@@ -1,7 +1,7 @@
 (defsystem "demiurge-parity"
   :version "0.1.10"
   :description "Product smoke / incremental integration harness for demiurge"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ((:version "demiurge" "0.4.1")
                (:version "demiurge/improve" "0.4.1")
