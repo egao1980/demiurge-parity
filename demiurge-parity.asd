@@ -60,7 +60,7 @@
   :in-order-to ((test-op (test-op "demiurge-parity/tests"))))
 
 (defsystem "demiurge-parity/tests"
-  :depends-on ("demiurge-parity" "rove")
+  :depends-on ("demiurge-parity" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "s1-resolve")
