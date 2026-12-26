@@ -71,12 +71,12 @@ admin = [\"lookup-symbol\", \"search-corpus\", \"run-tests\"]
     (demiurge:load-demiurge-config :path path :prefix "DEMIURGE" :env env)))
 
 (defun %corporate-id-token (&key (iss "https://idp.example")
-                                 (aud "app")
-                                 (nonce "n1")
-                                 (sub "alice")
-                                 (tenant "acme")
-                                 (exp (+ (jwt:unix-time) 3600))
-                                 (kid "k1"))
+                              (aud "app")
+                              (nonce "n1")
+                              (sub "alice")
+                              (tenant "acme")
+                              (exp (+ (jwt:unix-time) 3600))
+                              (kid "k1"))
   (jwt:encode
    :hs256 (%corporate-hs-key)
    `(("iss" . ,iss)
@@ -84,6 +84,7 @@ admin = [\"lookup-symbol\", \"search-corpus\", \"run-tests\"]
      ("nonce" . ,nonce)
      ("sub" . ,sub)
      ("tenant" . ,tenant)
+     ("iat" . ,(jwt:unix-time))
      ("exp" . ,exp))
    :headers `(("kid" . ,kid))))
 
@@ -141,10 +142,6 @@ admin = [\"lookup-symbol\", \"search-corpus\", \"run-tests\"]
     (loop for (k v) on pairs by #'cddr
           do (setf (gethash k ht) v))
     ht))
-
-(defun %pending-table (profile)
-  (let ((acc (find-symbol "CORPORATE-PROFILE-PENDING" :demiurge)))
-    (and acc (fboundp acc) (funcall acc profile))))
 
 (defun %try-live-backends ()
   (dolist (name '("sql-backend-postgres" "sql-query-postgres"
@@ -240,44 +237,38 @@ admin = [\"lookup-symbol\", \"search-corpus\", \"run-tests\"]
                                          :server-name "app.example"
                                          :server-port 80)))
                    (loc (getf (second login) :location))
-                   (state (or (%query-param loc "state")
-                              (let ((pending (%pending-table profile)))
-                                (and pending
-                                     (block found
-                                       (maphash (lambda (k v)
-                                                  (declare (ignore v))
-                                                  (return-from found k))
-                                                pending))))))
-                   (pending (and state
-                                 (gethash state (%pending-table profile))))
-                   (nonce (or (getf pending :nonce)
-                              (%query-param loc "nonce"))))
+                   (state (%query-param loc "state"))
+                   (nonce (%query-param loc "nonce"))
+                   (set-cookie (getf (second login) :set-cookie))
+                   (browser-cookie (and set-cookie
+                                        (subseq set-cookie 0 (position #\; set-cookie)))))
               (ok (= 302 (first login)) "GET /login redirects to the IdP")
               (ok (and loc (search "https://idp.example/authorize" loc))
                   "login Location is the mock authorize URL")
               (ok (stringp state) "authorize URL carries state")
+              (ok (stringp nonce) "authorize URL carries nonce")
+              (ok browser-cookie "login sets a browser cookie")
               (setf tok (%corporate-id-token :nonce nonce :aud "app"))
-              (let* ((cb (funcall app
-                                  (list :request-method :get
-                                        :path-info "/callback"
-                                        :query-string
-                                        (format nil "code=abc&state=~a&id_token=~a"
-                                                (%url-encode state)
-                                                (%url-encode tok)))))
+              (let* ((request (list :request-method :get :path-info "/callback"
+                                    :headers (%header-table "cookie" browser-cookie)
+                                    :query-string
+                                    (format nil "code=abc&state=~a" (%url-encode state))))
+                     (cb (funcall app request))
                      (cookie (getf (second cb) :set-cookie))
                      (raw (and cookie (%cookie-value cookie "demiurge_session"))))
                 (ok (= 302 (first cb)) "callback redirects after mock login")
                 (ok (and cookie (search "demiurge_session=" cookie))
                     "callback Set-Cookie holds demiurge_session")
+                (ok (= 400 (first (funcall app request))) "callback state is single-use")
                 (ok (stringp raw) "session cookie value is present")
                 (let ((authed
-                       (funcall app
-                                (list :request-method :get
-                                      :path-info "/feedback"
-                                      :headers
-                                      (%header-table
-                                       "cookie"
-                                       (format nil "demiurge_session=~a" raw))))))
+                        (funcall app
+                                 (list :request-method :get
+                                       :path-info "/feedback"
+                                       :headers
+                                       (%header-table
+                                        "cookie"
+                                        (format nil "demiurge_session=~a" raw))))))
                   (ok (/= 302 (first authed))
                       "authenticated GET /feedback is not a login redirect")))))))))
 
